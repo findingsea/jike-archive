@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>即刻档案 · 记录我，遇见你</title>
+  <meta name="description" content="在本地生成你的即刻生涯、表达节奏、兴趣地图与人格档案。">
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/annual.css">
+</head>
+<body>
+  <header class="app-header">
+    <button class="icon-btn mobile-only" id="mobileMenuBtn" aria-label="打开导航">☰</button>
+    <a class="brand" href="#welcome"><span class="brand-mark">J</span><span>即刻档案</span></a>
+    <span class="unofficial">非官方产品</span>
+    <div class="header-actions"><span class="local-chip">● 数据仅在本机</span><button class="icon-btn demo-toggle" id="demoToggle" aria-label="查看示例档案">查看示例</button><button class="icon-btn" id="privacyBtn" aria-label="隐私模式">◉</button></div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="side-nav" id="sideNav">
+      <nav>
+        <button class="nav-item active" data-view="archive"><span>▣</span>我的档案</button>
+        <button class="nav-item" data-view="annual"><span>▤</span>年度总结</button>
+        <button class="nav-item" data-view="analysis"><span>⌁</span>详细分析</button>
+        <button class="nav-item" data-view="publish"><span>◎</span>公开档案</button>
+        <button class="nav-item" data-view="share"><span>↗</span>分享导出</button>
+        <button class="nav-item" data-view="settings"><span>⚙</span>设置</button>
+      </nav>
+      <div class="side-note"><b>本地优先</b><p>Token 与原始数据不会进入公开档案。</p></div>
+    </aside>
+
+    <main class="main-column">
+      <section id="welcome" class="view welcome-view">
+        <div class="welcome-yellow">
+          <div class="welcome-copy">
+            <span class="tiny-pill">你的表达，值得被保存</span>
+            <h1>这些年，<br>你在即刻留下了<br><em>怎样的自己？</em></h1>
+            <p>连接自己的数据，在本机生成生涯、节奏、兴趣地图与人格档案。</p>
+            <div class="action-row"><button class="btn dark" id="startLogin">扫码建立档案</button><button class="btn white" id="demoBtn">体验示例档案</button></div>
+          </div>
+          <div class="welcome-sticker"><div class="smile">◡</div><b>记录我<br>遇见你</b></div>
+        </div>
+        <div class="trust-strip"><span>✓ 原始数据留在本机</span><span>✓ 默认只读</span><span>✓ 公开前逐项确认</span></div>
+        <div class="connect-sheet" id="connectSheet">
+          <div class="sheet-head"><div><small>建立档案</small><h2>连接你的即刻</h2></div><button class="text-btn" id="closeConnect">收起</button></div>
+          <div class="connect-layout">
+            <div class="qr-wrap"><div class="qr-placeholder" id="qrPlaceholder"><span>⌁</span><p>点击扫码后<br>二维码会出现在这里</p></div><img id="qrImage" alt="即刻登录二维码" hidden><p id="loginStatus" class="muted">也可以直接导入已有数据文件</p></div>
+            <div class="connect-options">
+              <div class="option-row"><span class="step-dot">1</span><div><b>用即刻 App 扫码确认</b><p>只在你的电脑上取得并加密保存凭证</p></div></div>
+              <div class="option-row"><span class="step-dot">2</span><div><b>自动识别账号并同步</b><p>仅在识别失败时，需要填写个人主页链接中的 username</p></div></div>
+              <div class="sync-row"><input id="username" maxlength="128" placeholder="输入即刻 username"><button class="btn yellow" id="syncBtn" disabled>生成档案</button></div>
+              <div class="or"><span>或者</span></div>
+              <label class="import-btn">从 JSON 导入档案数据<input id="importFile" type="file" accept="application/json" hidden></label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="archiveView" class="view archive-view" hidden>
+        <div class="profile-cover">
+          <div class="profile-row">
+            <div class="avatar" id="avatar">J</div>
+            <div class="profile-main"><span class="demo-badge" id="demoBadge">示例数据</span><h1 id="profileName">你的即刻档案</h1><p id="profileBio"></p><div id="profileTags" class="chips"></div></div>
+            <button class="btn dark compact" data-view-jump="publish">编辑公开档案</button>
+          </div>
+          <div class="profile-numbers" id="profileNumbers"></div>
+        </div>
+
+        <div class="archive-tabs"><button class="active" data-section-scroll="archiveSummary">档案</button><button data-view-jump="annual">年鉴</button><button data-section-scroll="interestSection">兴趣地图</button><button data-section-scroll="personaSection">人格</button><button data-view-jump="share">导出</button><button data-rescan><span data-rescan-label>重新扫描</span></button></div>
+
+        <article class="feed-card archive-summary" id="archiveSummary">
+          <div class="feed-author"><div class="mini-avatar">J</div><div><b>即刻档案助手</b><span id="generatedAt">刚刚生成</span></div><span class="fact-badge">档案事实</span></div>
+          <h2>你的表达生涯，已经被重新拼好</h2>
+          <p id="archiveSentence" class="big-sentence"></p>
+          <div id="summaryGrid" class="summary-grid"></div>
+          <div id="insightList" class="insight-list"></div>
+        </article>
+
+        <article class="feed-card interest-card" id="interestSection">
+          <div class="section-title"><div><span class="section-kicker">核心档案</span><h2>兴趣地图</h2><p>区块面积代表在该圈子发布的内容数量；面积越大，表达越多。</p></div><span class="calc-badge">计算结果</span></div>
+          <div class="segmented" id="rangeTabs"><button class="active" data-range="all">全部时间</button><button data-range="3y">最近三年</button><button data-range="1y">最近一年</button></div>
+          <div class="map-toolbar"><div id="mapStats" class="map-stats"></div><label class="view-toggle"><span>按活跃年份着色</span><input id="yearColorToggle" type="checkbox"></label></div>
+          <div class="treemap-shell"><div id="interestMap" class="treemap" role="img" aria-label="兴趣地图"></div><aside id="circleDetail" class="circle-detail"><span class="detail-empty">轻触任一圈子，查看这块兴趣版图</span></aside></div>
+        </article>
+
+        <article class="feed-card persona-card" id="personaSection">
+          <div class="section-title"><div><span class="section-kicker">分析结论</span><h2>你的即刻人格</h2></div><span class="analysis-badge">可解释</span></div>
+          <div class="persona-layout"><div class="persona-poster"><small>MY JIKE PERSONA</small><h3 id="personaName"></h3><p id="personaLine"></p><div class="orbit"><i></i><i></i></div></div><div><h3>为什么是这个人格？</h3><ul id="personaEvidence" class="evidence-list"></ul><p class="muted">人格是基于当前档案生成的分析结论，不是客观身份判断。</p><button class="btn yellow compact" data-view-jump="share">生成分享卡</button></div></div>
+        </article>
+
+        <button class="full-analysis-link" data-view-jump="analysis">查看完整档案分析 <span>→</span></button>
+      </section>
+
+      <section id="analysisView" class="view analysis-view" hidden>
+        <div class="page-title"><button class="back-btn" data-view-jump="archive">←</button><div><small>完整档案</small><h1>关于你的六个章节</h1></div></div>
+        <div class="chapter-nav" id="chapterNav"><button class="active" data-chapter="career">生涯</button><button data-chapter="rhythm">节奏</button><button data-chapter="interests">兴趣</button><button data-chapter="echo">回响</button><button data-chapter="persona">人格</button><button data-chapter="data">数据说明</button></div>
+        <div id="chapterContent"></div>
+      </section>
+
+      <section id="publishView" class="view publish-view" hidden>
+        <div class="page-title"><button class="back-btn" data-view-jump="archive">←</button><div><small>选择性公开</small><h1>编辑公开档案</h1><p>所有原始数据仍留在本机。这里只创建一份你确认过的公开快照。</p></div></div>
+        <div class="publish-layout">
+          <div class="settings-list">
+            <div class="settings-group"><h3>公开身份</h3><label class="field"><span>公开昵称</span><input id="pubName" maxlength="80"></label><label class="field"><span>一句话介绍</span><textarea id="pubBio" maxlength="240"></textarea></label><label class="switch-row"><div><b>模糊精确数字</b><p>公开页显示约数，不展示精确发帖量</p></div><input id="hideExact" type="checkbox"></label></div>
+            <div class="settings-group"><h3>公开章节</h3><div id="sectionSwitches"></div></div>
+            <div class="settings-group"><div class="group-title"><h3>公开兴趣圈子</h3><span id="visibleCircleCount">0 个</span></div><p class="group-desc">默认全部关闭。只公开你愿意让别人看到的兴趣区块。</p><div id="circleSwitches"></div></div>
+            <div class="settings-group"><h3>访问设置</h3><label class="select-row"><span>可见范围</span><select id="visibility"><option value="link">持链接可见</option><option value="public">公开可见</option></select></label><label class="switch-row"><div><b>禁止搜索引擎收录</b><p>推荐保持开启</p></div><input id="noIndex" type="checkbox" checked></label><label class="switch-row"><div><b>允许访客下载卡片</b></div><input id="allowDownload" type="checkbox" checked></label></div>
+            <div class="upload-summary"><b id="uploadSummary">本次不会上传任何内容</b><p>Token、原始记录和未选中的圈子永远不会包含在公开快照中。</p></div>
+            <button class="btn yellow full" id="savePublication">预览并发布</button>
+            <button class="btn white full public-view-button" id="openPublicArchive">查看访客公开页</button>
+          </div>
+          <aside class="public-preview" id="publicPreview"></aside>
+        </div>
+      </section>
+
+      <section id="publicView" class="view public-page-view" hidden>
+        <div class="page-title"><button class="back-btn" data-view-jump="publish">←</button><div><small>访客视角</small><h1>公开即刻档案</h1></div></div>
+        <div id="publicPageContent"></div>
+      </section>
+
+      <section id="shareView" class="view share-view" hidden>
+        <div class="page-title"><button class="back-btn" data-view-jump="archive">←</button><div><small>导出与分享</small><h1>把档案分享成你喜欢的样子</h1></div></div>
+        <div class="share-type-tabs" id="shareTypeTabs"><button class="active" data-card="interest">兴趣地图</button><button data-card="persona">人格卡</button><button data-view-jump="annual">年度总结 ↗</button></div>
+        <div class="share-workspace">
+          <div class="share-options settings-group"><h3>显示选项</h3><label class="switch-row"><span>隐藏昵称</span><input id="shareHideName" type="checkbox"></label><label class="switch-row"><span>隐藏精确数字</span><input id="shareHideNumbers" type="checkbox"></label><label class="select-row"><span>显示圈子</span><select id="shareTopN"><option value="all">全部</option><option value="6">前 6 个</option><option value="3">前 3 个</option></select></label><div class="export-stack"><button class="btn dark full" id="downloadCard">下载 PNG 卡片</button><button class="btn white full" id="nativeShare">分享到其他应用</button><button class="btn white full" id="printArchive">导出长图 / PDF</button><a class="btn white full link-btn" href="/api/export?format=archive">导出档案 JSON</a></div></div>
+          <canvas id="shareCanvas" width="1080" height="1440" aria-label="即刻档案分享卡"></canvas>
+        </div>
+      </section>
+
+      <section id="annualView" class="view yearbook" hidden>
+        <div class="yb-mast"><div><small>JIKE YEARBOOK &nbsp; / &nbsp; 个人表达年鉴</small><h1>年度即刻总结</h1></div><label>档案年份<select id="ybYear" disabled></select></label></div>
+        <p id="ybStatus" role="status" class="yb-note">正在读取年度档案…</p>
+        <div id="ybEmpty" hidden><button class="btn yellow" id="ybLogin">扫码建立我的档案</button> <button class="btn white" id="ybDemo">先看示例</button></div>
+        <div id="ybBody" hidden>
+          <div id="ybReport"></div>
+          <section class="yb-sheet yb-town" aria-labelledby="townTitle">
+            <small>FIELD ATLAS　/　年鉴独立附图</small><h2 id="townTitle">即刻镇旅行地图</h2>
+            <p>每个常去的圈子都是镇上的一处地标。每发一条圈子动态，就是一次到访；主图精选最多六处。</p>
+            <div id="townArt"></div>
+            <details><summary>查看全部圈子与到访次数</summary><ol id="townIndex"></ol></details>
+            <button class="btn white" id="townSave">下载高清地图（SVG）</button>
+          </section>
+          <div class="yb-sheet"><small>SHARE EDITION &nbsp; / &nbsp; 09 PLATES</small><h2>把这一年，装进九张图</h2><p>每张图片都标注昵称并附带即刻主页二维码。关系卡可能展示你提及或转发过的即友昵称。请在分享前逐张预览。</p>
+          <fieldset class="yb-picker"><legend>预览卡片</legend><div id="ybCards"></div></fieldset>
+          <canvas id="ybCanvas" width="1080" height="1440" aria-label="年度总结分享卡预览"></canvas>
+          <div class="yb-controls"><button id="ybSingle" class="btn white">下载此图</button><button class="btn dark" id="ybZip">下载九图与报告 ZIP</button><button class="btn white" id="ybMd">仅下载报告</button></div></div>
+        </div>
+      </section>
+
+      <section id="settingsView" class="view settings-view" hidden>
+        <div class="page-title"><button class="back-btn" data-view-jump="archive">←</button><div><small>本地设置</small><h1>数据与隐私</h1></div></div>
+        <div class="settings-group"><h3>数据状态</h3><div id="dataStatus"></div><button class="setting-action" id="resyncBtn" data-rescan><span data-rescan-label>重新扫描并生成档案</span><b>›</b></button><label class="setting-action"><span>导入 JSON 数据</span><b>›</b><input id="settingsImport" type="file" accept="application/json" hidden></label><a class="setting-action" href="/api/export"><span>导出原始数据</span><b>›</b></a></div>
+        <div class="settings-group"><h3>登录与发布</h3><button class="setting-action" id="logoutBtn"><span>清除本机登录凭证</span><b>›</b></button><button class="setting-action" id="revokePublication"><span>撤回公开档案</span><b>›</b></button></div>
+        <div class="settings-group danger-group"><button class="setting-action danger" id="deleteBtn"><span>删除全部本地档案</span><b>›</b></button></div>
+      </section>
+    </main>
+
+    <aside class="right-rail" id="rightRail">
+      <div class="rail-card"><b>档案状态</b><div id="railStatus"></div></div>
+      <div class="rail-card yellow-card"><b>兴趣地图</b><p>让别人一眼看懂，你长期在意什么。</p><button class="text-link" data-section-scroll="interestSection">查看地图 →</button></div>
+      <p class="rail-foot">非即刻官方产品<br>只处理本人授权或导入的数据</p>
+    </aside>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="active" data-view="archive"><span>▣</span>档案</button>
+    <button data-view="analysis"><span>⌁</span>分析</button>
+    <button class="main-create" data-rescan><span>↻</span><small data-rescan-label>重新扫描</small></button>
+    <button data-view="share"><span>↗</span>分享</button>
+    <button data-view="settings"><span>○</span>我的</button>
+  </nav>
+
+  <div id="modal" class="modal" hidden><div class="modal-card"><button class="modal-close" id="modalClose">×</button><div id="modalContent"></div></div></div>
+  <dialog id="scanPanel" aria-labelledby="scanTitle" aria-describedby="scanDetail">
+    <div class="scan-head"><span class="scan-mark" aria-hidden="true">↻</span><small id="scanSource"></small><small id="scanElapsed" aria-label="已用时间"></small></div>
+    <h2 id="scanTitle" role="status"></h2>
+    <p id="scanDetail"></p>
+    <ol id="scanSteps" aria-label="生成步骤"></ol>
+    <div class="scan-foot"><span id="scanCount"></span><button type="button" id="scanClose" class="btn compact dark" hidden>关闭</button></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/annual-cards.js"></script>
+  <script src="/assets/town-map.js"></script>
+  <script src="/assets/yearbook-export.js"></script>
+  <script src="/assets/annual.js"></script>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
