@@ -32,6 +32,7 @@ import (
 var webFS embed.FS
 
 type server struct {
+	backupBytes int64 // applies only to raw backup export/restore
 	store    *store.Store
 	mu       sync.Mutex
 	sessions map[string]time.Time
@@ -57,7 +58,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	s := &server{store: st, sessions: map[string]time.Time{}}
+	backupBytes, err := configuredBackupBytes()
+	if err != nil {
+		log.Fatal(err)
+	}
+	s := &server{store: st, backupBytes: backupBytes, sessions: map[string]time.Time{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /", s.index)
 	mux.HandleFunc("GET /assets/app.css", s.asset("web/app.css", "text/css; charset=utf-8"))
@@ -395,8 +400,7 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) importData(w http.ResponseWriter, r *http.Request) {
 	var data model.Dataset
-	if err := readJSON(r, &data); err != nil {
-		fail(w, http.StatusBadRequest, fmt.Errorf("JSON 格式无效：%w", err))
+	if !s.readBackup(w, r, &data) {
 		return
 	}
 	if data.Posts == nil {
@@ -405,10 +409,6 @@ func (s *server) importData(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(data.Posts) == 0 {
 		fail(w, http.StatusBadRequest, fmt.Errorf("档案没有任何记录"))
-		return
-	}
-	if len(data.Posts) > 100000 {
-		fail(w, http.StatusBadRequest, fmt.Errorf("单次最多导入 100000 条记录"))
 		return
 	}
 	data.Source = "import"
@@ -437,8 +437,7 @@ func (s *server) exportData(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(analytics.Build(data))
 		return
 	}
-	w.Header().Set("Content-Disposition", "attachment; filename=jike-archive-source.json")
-	_ = json.NewEncoder(w).Encode(data)
+	s.writeBackup(w, data)
 }
 
 func (s *server) getPublication(w http.ResponseWriter, _ *http.Request) {

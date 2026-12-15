@@ -132,7 +132,15 @@ async function scan(username){
 $('#syncBtn').onclick=()=>{const username=$('#username').value.trim();if(!username)return toast('请输入即刻 username');scan(username)};
 $$('[data-rescan]').forEach(b=>b.onclick=()=>scan());
 $('#demoBtn').onclick=async()=>{try{enterDemo()}catch(e){toast(e.message)}};
-async function importFile(file){if(!file)return;try{const data=JSON.parse(await file.text());renderArchive(await postJSON('/api/import',data));toast('档案数据已导入')}catch(e){toast(e.message)}}
+async function importFile(file) {
+  if (!file) return;
+  try {
+    // Send the original bytes without creating large text and object copies in the browser.
+    const data = await api('/api/import', {method:'POST', headers:{'Content-Type':'application/json'}, body:file});
+    renderArchive(data);
+    toast('档案数据已导入');
+  } catch (e) { toast(e.message); }
+}
 $('#importFile').onchange=e=>importFile(e.target.files[0]);$('#settingsImport').onchange=e=>importFile(e.target.files[0]);
 
 function renderArchive(data){
