@@ -1,9 +1,11 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let archive=null, publication=null, currentRange='all', activeCircle=null, currentChapter='career', cardType='interest', pollAbort=null;
-let mode='real', realArchive=null; // mode: 'real' | 'demo'; realArchive 缓存真实数据用于切换回来
+// Each mode is a separate page and API namespace (also isolates concurrent tabs).
+const mode=location.pathname==='/demo/'?'demo':'real';
+const scopedURL=url=>mode==='demo'?'/demo'+url:url;
 const sectionDefs=[['summary','档案摘要'],['career','生涯总览'],['rhythm','表达节奏'],['interests','兴趣地图'],['echo','回响概览'],['persona','即刻人格']];
 const toast=msg=>{const el=$('#toast');el.textContent=msg;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2600)};
-const api=async(url,opt={})=>{const r=await fetch(url,opt);let data={};try{data=await r.json()}catch{}if(!r.ok)throw Object.assign(new Error(data.error||`请求失败 ${r.status}`),{status:r.status});return data};
+const api=async(url,opt={})=>{const r=await fetch(scopedURL(url),opt);let data={};try{data=await r.json()}catch{}if(!r.ok)throw Object.assign(new Error(data.error||`请求失败 ${r.status}`),{status:r.status});return data};
 const postJSON=(url,data,method='POST')=>api(url,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data||{})});
 const num=n=>Number(n||0).toLocaleString('zh-CN');
 const pct=n=>`${(Number(n||0)*100).toFixed(1)}%`;
@@ -89,7 +91,7 @@ function finishScan(error,records){
 $('#scanClose').onclick=()=>$('#scanPanel').close();
 $('#scanPanel').oncancel=e=>{if(scanning)e.preventDefault()};
 async function runSync(username){
-  const response=await fetch('/api/sync',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify({username,maxPages:500})});
+  const response=await fetch(scopedURL('/api/sync'),{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify({username,maxPages:500})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Object.assign(new Error(data.error||`请求失败 ${response.status}`),{status:response.status})}
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
   function consume(line){
@@ -135,19 +137,20 @@ $('#demoBtn').onclick=async()=>{try{enterDemo()}catch(e){toast(e.message)}};
 async function importFile(file) {
   if (!file) return;
   try {
-    // Send the original bytes without creating large text and object copies in the browser.
-    const data = await api('/api/import', {method:'POST', headers:{'Content-Type':'application/json'}, body:file});
-    renderArchive(data);
-    toast('档案数据已导入');
+    const upload={method:'POST',headers:{'Content-Type':'application/json'},body:file};
+    const p=await api('/api/import?preview=1',upload);
+    const detail=p.replaces?`当前有 ${num(p.existingRecords)} 条记录，将被替换。替换前会保留上一版，可在设置中下载。`:'当前没有档案，将建立新档案。';
+    confirmAction('导入这份备份？',`已校验 ${num(p.records)} 条动态。${detail}`,async()=>{
+      const data=await api('/api/import',{...upload,headers:{...upload.headers,'X-Import-Confirmation':p.receipt}});
+      renderArchive(data);toast('档案数据已导入');
+    });
   } catch (e) { toast(e.message); }
 }
-$('#importFile').onchange=e=>importFile(e.target.files[0]);$('#settingsImport').onchange=e=>importFile(e.target.files[0]);
+for(const input of [$('#importFile'),$('#settingsImport')])input.onchange=e=>{const file=e.target.files[0];e.target.value='';importFile(file)};
 
 function renderArchive(data){
+  if ((data.source==='demo') !== (mode==='demo')) throw new Error('档案来源与页面模式不一致');
   archive=data;
-  // demo 数据不进 realArchive，且明确标记 mode
-  if(data.source==='demo'){mode='demo'}
-  else{realArchive=data;mode='real'}
   setView('archive');
   updateDemoToggle();scanControls(scanning);
   $('#demoBadge').hidden=data.source!=='demo';
@@ -168,20 +171,8 @@ $('#rangeTabs').onclick=e=>{const b=e.target.closest('[data-range]');if(!b)retur
 $('#yearColorToggle').onchange=renderInterestMap;
 
 // —— 示例数据 / 真实数据切换 ——
-async function enterDemo(){
-  // 进入 demo 前，若当前已有真实数据，先缓存
-  if(archive && archive.source!=='demo'){realArchive=archive}
-  const data=await api('/api/demo');
-  mode='demo';
-  renderArchive(data);
-  toast('已切换到示例档案（不会影响你的真实数据）');
-}
-async function exitDemo(){
-  mode='real';
-  if(realArchive){renderArchive(realArchive);toast('已切回真实档案')}
-  else{// 没有真实数据，回到欢迎页
-    archive=null;setView('archive');updateDemoToggle();toast('还没有真实档案，可扫码建立或导入')}
-}
+function enterDemo(hash=''){location.assign('/demo/'+hash)}
+function exitDemo(){location.assign('/')}
 function updateDemoToggle(){
   const btn=$('#demoToggle');
   if(!btn)return;
@@ -339,11 +330,20 @@ $('#printArchive').onclick=()=>{setView('archive');setTimeout(()=>{
   window.addEventListener('afterprint',after);
 },100)};
 
-async function loadStatus(){try{const s=await api('/api/status');$('#dataStatus').innerHTML=`<div class="status-row"><span>本地档案</span><b class="${s.hasArchive?'status-ok':''}">${s.hasArchive?'已建立':'未建立'}</b></div><div class="status-row"><span>登录凭证</span><b class="${s.hasCredentials?'status-ok':''}">${s.hasCredentials?'已加密保存':'未保存'}</b></div><div class="status-row"><span>公开档案</span><b class="${s.hasPublication?'status-ok':''}">${s.hasPublication?'已发布':'未发布'}</b></div><div class="status-row"><span>最后更新</span><b>${s.lastSyncedAt?fmtDate(s.lastSyncedAt):'—'}</b></div>`}catch(e){toast(e.message)}}
+async function loadStatus(){if(mode==='demo'){ $('#dataStatus').textContent='示例档案 · 只读，不读取个人账号';return }try{const s=await api('/api/status');$('#previousBackup').hidden=!s.hasPreviousBackup;$('#dataStatus').innerHTML=`<div class="status-row"><span>本地档案</span><b class="${s.hasArchive?'status-ok':''}">${s.hasArchive?'已建立':'未建立'}</b></div><div class="status-row"><span>登录凭证</span><b class="${s.hasCredentials?'status-ok':''}">${s.hasCredentials?'已加密保存':'未保存'}</b></div><div class="status-row"><span>公开档案</span><b class="${s.hasPublication?'status-ok':''}">${s.hasPublication?'已发布':'未发布'}</b></div><div class="status-row"><span>最后更新</span><b>${s.lastSyncedAt?fmtDate(s.lastSyncedAt):'—'}</b></div>`}catch(e){toast(e.message)}}
 $('#logoutBtn').onclick=()=>confirmAction('清除登录凭证？','档案数据会保留，但下次自动更新需要重新连接。',async()=>{await postJSON('/api/logout');toast('登录凭证已清除');loadStatus()});
 $('#revokePublication').onclick=()=>confirmAction('撤回公开档案？','公开快照将立即失效，本地档案不受影响。',async()=>{await api('/api/publication',{method:'DELETE'});publication=null;toast('公开档案已撤回');loadStatus()});
 $('#deleteBtn').onclick=()=>confirmAction('删除全部本地档案？','这会删除本地档案、登录凭证和公开设置，且无法撤销。',async()=>{await api('/api/data',{method:'DELETE'});archive=null;publication=null;closeModal();location.reload()});
 function confirmAction(title,text,fn){openModal(`<h2>${title}</h2><p>${text}</p><div class="modal-actions"><button class="btn white full" id="cancelAction">取消</button><button class="btn dark full" id="confirmAction">确认</button></div>`);$('#cancelAction').onclick=closeModal;$('#confirmAction').onclick=async()=>{try{await fn();closeModal()}catch(e){toast(e.message)}}}
 function openModal(html){$('#modalContent').innerHTML=html;$('#modal').hidden=false}function closeModal(){$('#modal').hidden=true}$('#modalClose').onclick=closeModal;$('#modal').onclick=e=>{if(e.target===$('#modal'))closeModal()};
 
-(async()=>{const sample=new URLSearchParams(location.search).get('demo')==='1';try{if(sample){renderArchive(await api('/api/demo'))}else{await loadPublication();renderArchive(await api('/api/archive'))}}catch{setView('archive')}if(location.hash==='#annual')setView('annual');if(!sample)loadStatus()})();
+(async()=>{
+  if(mode==='demo'){
+    $('#dataStatus').textContent='示例档案 · 只读，不读取个人账号';
+    for(const el of $$('#startLogin,#ybLogin,#syncBtn,#importFile,#settingsImport,#savePublication,#openPublicArchive,#logoutBtn,#revokePublication,#deleteBtn')){
+      el.disabled=true;el.title='示例模式只读，返回真实档案后可操作';
+    }
+  }
+  try{renderArchive(await api('/api/archive'))}catch{setView('archive')}
+  if(location.hash==='#annual')setView('annual');loadStatus();
+})();

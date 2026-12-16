@@ -129,11 +129,11 @@ func (s *Store) LoadTokens() (model.TokenPair, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out model.TokenPair
-	key, err := s.key()
+	data, err := os.ReadFile(filepath.Join(s.Dir, "credentials.bin"))
 	if err != nil {
 		return out, err
 	}
-	data, err := os.ReadFile(filepath.Join(s.Dir, "credentials.bin"))
+	key, err := s.key()
 	if err != nil {
 		return out, err
 	}
@@ -174,6 +174,38 @@ func (s *Store) SaveDataset(data model.Dataset) error {
 		return err
 	}
 	return writeFileAtomic(filepath.Join(s.Dir, "dataset.json"), b, 0600)
+}
+
+// SaveImportedDataset keeps the exact previous file before replacing it. If the
+// rollback copy cannot be saved, leave the active dataset untouched.
+func (s *Store) SaveImportedDataset(data model.Dataset) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, err := json.MarshalIndent(data, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(s.Dir, "dataset.json")
+	previous, err := os.ReadFile(path)
+	if err == nil {
+		if err = writeFileAtomic(filepath.Join(s.Dir, "dataset.previous.json"), previous, 0600); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return writeFileAtomic(path, b, 0600)
+}
+
+func (s *Store) LoadPreviousDataset() (model.Dataset, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var data model.Dataset
+	b, err := os.ReadFile(filepath.Join(s.Dir, "dataset.previous.json"))
+	if err == nil {
+		err = json.Unmarshal(b, &data)
+	}
+	return data, err
 }
 
 func (s *Store) LoadDataset() (model.Dataset, error) {
@@ -227,6 +259,13 @@ func (s *Store) HasTokens() bool {
 	return err == nil
 }
 
+func (s *Store) HasPreviousBackup() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := os.Stat(filepath.Join(s.Dir, "dataset.previous.json"))
+	return err == nil
+}
+
 func (s *Store) HasDataset() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -277,7 +316,7 @@ func (s *Store) DeleteSnapshot() error {
 func (s *Store) DeleteAll() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, name := range []string{"credentials.bin", "dataset.json", "publication.json", "snapshot.json"} {
+	for _, name := range []string{"credentials.bin", "dataset.json", "dataset.previous.json", "publication.json", "snapshot.json", "local.key"} {
 		if err := os.Remove(filepath.Join(s.Dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

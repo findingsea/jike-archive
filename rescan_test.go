@@ -40,6 +40,7 @@ func TestRescanReplacesOnlyWithCompleteResult(t *testing.T) {
 	}{
 		{`{"data":[{"id":"partial"}],"loadMoreKey":"next"}`, 409, "old"},
 		{`not JSON`, 502, "old"},
+		{`{"data":[]}`, 409, "old"},
 		{`{"data":[{"id":"complete"}]}`, 200, "complete"},
 	} {
 		http.DefaultTransport = rescanTransport(func(r *http.Request) (*http.Response, error) {

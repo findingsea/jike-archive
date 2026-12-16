@@ -131,6 +131,7 @@ type Publication struct {
 }
 
 type AppStatus struct {
+	HasPreviousBackup bool `json:"hasPreviousBackup"`
 	HasArchive     bool      `json:"hasArchive"`
 	HasCredentials bool      `json:"hasCredentials"`
 	HasPublication bool      `json:"hasPublication"`
@@ -150,15 +151,15 @@ type PublicArchive struct {
 	UpdatedAt      time.Time          `json:"updatedAt"`
 	Persona        string             `json:"persona"`
 	PersonaLine    string             `json:"personaLine"`
-	PostCount      int                `json:"postCount"`   // 0 when HideExact, else exact
-	ActiveDays     int                `json:"activeDays"`  // 0 when HideExact
-	YearsActive    int                `json:"yearsActive"` // 0 when HideExact
+	PostCount      int                `json:"postCount,omitempty"`
+	ActiveDays     int                `json:"activeDays,omitempty"`
+	YearsActive    int                `json:"yearsActive,omitempty"`
 	VisibleCircles []PublicCircle     `json:"visibleCircles"`
 	Sections       map[string]bool    `json:"sections"`
 }
 
 type PublicCircle struct {
 	Name string `json:"name"`
-	Count int    `json:"count"` // 0 when HideExact, else exact
+	Count int    `json:"count,omitempty"`
 	Share float64 `json:"share"`
 }

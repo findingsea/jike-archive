@@ -13,7 +13,7 @@
   function redraw(){if(state)window.drawAnnualCard($('ybCanvas'),state.r,selectedCard,state.assets)}
   async function open(d,yr){
     const v=++revision;demo=d;state=null;$('ybBody').hidden=true;$('ybEmpty').hidden=true;$('ybYear').disabled=true;$('ybStatus').textContent='正在编排年度报告…';
-    try{const res=await fetch('/api/annual?'+query(yr,d));const r=await res.json();if(!res.ok)throw Error(r.error||'读取年度档案失败');if(v!==revision)return;
+    try{const res=await fetch((d?'/demo':'')+'/api/annual?'+query(yr,d));const r=await res.json();if(!res.ok)throw Error(r.error||'读取年度档案失败');if(v!==revision)return;
       const qr=await loadImage(r.qr);if(v!==revision)return;
       state={r,assets:{qr,image:null}};const snapshot=state;
       $('ybYear').replaceChildren(...r.years.map(year=>new Option(year,year,false,year===r.year)));$('ybYear').disabled=!r.years.length;
@@ -22,7 +22,7 @@
       $('townIndex').replaceChildren(...r.circles.map(c=>node('li',`${c.name} · ${fmt(c.count)} 次到访`)));
       selectedCard=0;choices[0].checked=true;$('ybBody').hidden=false;const notice=r.source==='demo'?'示例档案，二维码仅用于演示。':'基于本地已有档案，不会发布或上传。';$('ybStatus').textContent=qr?notice:'缺少有效的主页二维码，仅可预览及下载文字报告。';
       $('ybSingle').disabled=$('ybZip').disabled=!qr||packing;redraw();
-      if(r.bestImage?.imageURL){$('ybStatus').textContent+=' 正在读取年度图片…';snapshot.photoReady=loadImage('/api/annual/photo?'+query(r.year,d)).then(im=>{if(state!==snapshot)return;snapshot.assets.image=im;if(im){const thumb=im.cloneNode();thumb.alt='年度最佳图片：入选动态的配图';thumb.className='yb-photo';$('ybReport').lastElementChild.append(thumb)}$('ybStatus').textContent=(qr?notice:'缺少有效主页二维码。')+(im?'':' 年度配图暂时无法读取，第九张将保留入选记录并标注图片不可用。');redraw()});}
+      if(r.bestImage?.imageURL){$('ybStatus').textContent+=' 正在读取年度图片…';snapshot.photoReady=loadImage((d?'/demo':'')+'/api/annual/photo?'+query(r.year,d)).then(im=>{if(state!==snapshot)return;snapshot.assets.image=im;if(im){const thumb=im.cloneNode();thumb.alt='年度最佳图片：入选动态的配图';thumb.className='yb-photo';$('ybReport').lastElementChild.append(thumb)}$('ybStatus').textContent=(qr?notice:'缺少有效主页二维码。')+(im?'':' 年度配图暂时无法读取，第九张将保留入选记录并标注图片不可用。');redraw()});}
     }catch(e){if(v!==revision)return;$('ybStatus').textContent=e.message;$('ybEmpty').hidden=false;}
   }
   function dl(blob,name){const url=URL.createObjectURL(blob),a=node('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)}
@@ -40,6 +40,6 @@
   $('ybYear').onchange=e=>open(demo,e.target.value);
   $('ybMd').onclick=()=>{if(state)dl(new Blob([reportMD(state.r)],{type:'text/markdown;charset=utf-8'}),`即刻年鉴-${state.r.year}.md`)};
   $('townSave').onclick=()=>{if(state?.town)dl(new Blob([state.town],{type:'image/svg+xml;charset=utf-8'}),`${state.r.year}即刻镇旅行地图.svg`)};
-  $('ybSingle').onclick=()=>download(false);$('ybZip').onclick=()=>download(true);$('ybLogin').onclick=()=>{annualAfterLogin=true;setView('welcome');document.querySelector('#startLogin').click()};$('ybDemo').onclick=async()=>{try{await enterDemo();setView('annual')}catch(e){$('ybStatus').textContent=e.message}};
+  $('ybSingle').onclick=()=>download(false);$('ybZip').onclick=()=>download(true);$('ybLogin').onclick=()=>{annualAfterLogin=true;setView('welcome');document.querySelector('#startLogin').click()};$('ybDemo').onclick=()=>enterDemo('#annual');
   window.openYearbook=open;
 })();

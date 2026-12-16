@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -33,9 +34,10 @@ var webFS embed.FS
 
 type server struct {
 	backupBytes int64 // applies only to raw backup export/restore
-	store    *store.Store
-	mu       sync.Mutex
-	sessions map[string]time.Time
+	store       *store.Store
+	mu          sync.Mutex
+	sessions    map[string]time.Time
+	pending     importPreview // guarded by mu; invalidated on dataset writes or reset
 	// epoch increments on every deleteData/logout so in-flight sync/auth can
 	// detect that their writes would resurrect data the user just cleared.
 	epoch   atomic.Int64
@@ -63,8 +65,29 @@ func main() {
 		log.Fatal(err)
 	}
 	s := &server{store: st, backupBytes: backupBytes, sessions: map[string]time.Time{}}
+	httpServer := &http.Server{
+		Addr: "127.0.0.1:8787", Handler: s.routes(),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 120 * time.Second,
+	}
+	go func() {
+		log.Printf("即刻档案运行于 http://127.0.0.1:8787")
+		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = httpServer.Shutdown(shutdown)
+}
+
+func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /", s.index)
+	mux.HandleFunc("GET /{$}", s.index)
+	mux.HandleFunc("GET /demo/{$}", s.index)
+	mux.HandleFunc("/demo/api/", serveDemoAPI)
 	mux.HandleFunc("GET /assets/app.css", s.asset("web/app.css", "text/css; charset=utf-8"))
 	mux.HandleFunc("GET /assets/app.js", s.asset("web/app.js", "application/javascript; charset=utf-8"))
 	// State-changing endpoints get a same-origin guard; read endpoints stay open
@@ -92,25 +115,8 @@ func main() {
 	mux.Handle("DELETE /api/data", sameOriginOnly(http.HandlerFunc(s.deleteData)))
 	mux.Handle("POST /api/logout", sameOriginOnly(http.HandlerFunc(s.logout)))
 
-	httpServer := &http.Server{
-		Addr:              "127.0.0.1:8787",
-		Handler:           secureHeaders(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-	go func() {
-		log.Printf("即刻档案运行于 http://127.0.0.1:8787")
-		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatal(err)
-		}
-	}()
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	<-ctx.Done()
-	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	_ = httpServer.Shutdown(shutdown)
+	mux.HandleFunc("GET /api/import/previous", s.previousBackup)
+	return secureHeaders(mux)
 }
 
 func appDataDir() (string, error) {
@@ -131,6 +137,17 @@ func secureHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		// Keep the demo path on same-origin navigation/downloads only. A stray
+		// absolute API link in a future demo control must not reach live data.
+		if strings.HasPrefix(r.URL.Path, "/demo/") {
+			w.Header().Set("Referrer-Policy", "same-origin")
+		}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			if u, err := url.Parse(r.Referer()); err == nil && strings.HasPrefix(u.Path, "/demo/") {
+				fail(w, 403, fmt.Errorf("示例页面不能访问真实档案"))
+				return
+			}
+		}
 		w.Header().Set("Cache-Control", "no-store")
 		// 'unsafe-inline' in style-src is required because the client renders
 		// charts (treemap, bars, heatmap) with inline style="…" attributes.
@@ -146,11 +163,11 @@ func sameOriginOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		referer := r.Header.Get("Referer")
-		if origin != "" && !isLocalOrigin(origin) {
+		if origin != "" && !isLocalOrigin(origin, r.Host) {
 			fail(w, http.StatusForbidden, fmt.Errorf("跨站请求被拒绝"))
 			return
 		}
-		if referer != "" && !isLocalOrigin(referer) {
+		if referer != "" && !isLocalOrigin(referer, r.Host) {
 			fail(w, http.StatusForbidden, fmt.Errorf("跨站请求被拒绝"))
 			return
 		}
@@ -158,14 +175,23 @@ func sameOriginOnly(next http.Handler) http.Handler {
 	})
 }
 
-func isLocalOrigin(s string) bool {
-	s = strings.TrimSpace(s)
-	return strings.HasPrefix(s, "http://127.0.0.1:8787") ||
-		strings.HasPrefix(s, "http://localhost:8787") ||
-		strings.HasPrefix(s, "http://[::1]:8787")
+func isLocalOrigin(s, host string) bool {
+	u, err := url.Parse(strings.TrimSpace(s))
+	if err != nil || u.Scheme != "http" || u.User != nil || u.Host != host {
+		return false
+	}
+	switch u.Hostname() {
+	case "127.0.0.1", "localhost", "::1":
+		return true
+	}
+	return false
 }
 
-func (s *server) index(w http.ResponseWriter, _ *http.Request) {
+func (s *server) index(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/" && r.URL.Query().Get("demo") == "1" {
+		http.Redirect(w, r, "/demo/", http.StatusTemporaryRedirect)
+		return
+	}
 	b, _ := webFS.ReadFile("web/index.html")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write(b)
@@ -207,6 +233,7 @@ func fail(w http.ResponseWriter, status int, err error) {
 }
 
 func (s *server) authStart(w http.ResponseWriter, r *http.Request) {
+	epoch := s.epoch.Load()
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	uuid, err := jike.CreateSession(ctx)
@@ -220,6 +247,14 @@ func (s *server) authStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
+	if s.epoch.Load() != epoch {
+		s.mu.Unlock()
+		fail(w, 409, fmt.Errorf("登录已取消"))
+		return
+	}
+	if s.sessions == nil {
+		s.sessions = make(map[string]time.Time)
+	}
 	s.sessions[uuid] = time.Now().Add(3 * time.Minute)
 	// Prune expired sessions opportunistically to avoid unbounded growth when
 	// users create QR codes and never scan them.
@@ -245,12 +280,12 @@ func (s *server) authPoll(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	expiry, ok := s.sessions[uuid]
+	epoch := s.epoch.Load()
 	s.mu.Unlock()
 	if !ok || time.Now().After(expiry) {
 		fail(w, http.StatusGone, fmt.Errorf("二维码已过期"))
 		return
 	}
-	epoch := s.epoch.Load()
 	ctx, cancel := context.WithTimeout(r.Context(), 185*time.Second)
 	defer cancel()
 	tokens, err := jike.WaitForConfirmation(ctx, uuid)
@@ -258,17 +293,23 @@ func (s *server) authPoll(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusRequestTimeout, err)
 		return
 	}
-	if s.epoch.Load() != epoch {
+	s.mu.Lock()
+	_, active := s.sessions[uuid]
+	if s.epoch.Load() != epoch || !active {
+		s.mu.Unlock()
 		fail(w, http.StatusConflict, fmt.Errorf("登录已取消"))
 		return
 	}
-	if err := s.store.SaveTokens(tokens); err != nil {
-		fail(w, http.StatusInternalServerError, fmt.Errorf("本地保存凭证失败：%w", err))
+	err = s.store.SaveTokens(tokens)
+	if err == nil {
+		clear(s.sessions)
+		s.epoch.Add(1)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		fail(w, 500, fmt.Errorf("本地保存凭证失败：%w", err))
 		return
 	}
-	s.mu.Lock()
-	delete(s.sessions, uuid)
-	s.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "已连接；凭证仅加密保存在本机"})
 }
 
@@ -291,6 +332,7 @@ func (s *server) syncArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.syncing.Store(false)
+	epoch := s.epoch.Load()
 	tokens, err := s.store.LoadTokens()
 	if err != nil {
 		fail(w, http.StatusUnauthorized, fmt.Errorf("请先扫码连接即刻"))
@@ -298,7 +340,6 @@ func (s *server) syncArchive(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
 	defer cancel()
-	epoch := s.epoch.Load()
 	client := jike.New(tokens)
 	out := newSyncResponse(w, r)
 	if err := out.progress("profile", 0, 0); err != nil {
@@ -337,16 +378,22 @@ func (s *server) syncArchive(w http.ResponseWriter, r *http.Request) {
 		out.fail(http.StatusRequestTimeout, err)
 		return
 	}
-	if s.epoch.Load() != epoch {
-		out.fail(http.StatusConflict, fmt.Errorf("档案已被清除，请重新同步"))
+	s.mu.Lock()
+	if s.epoch.Load() != epoch || (len(posts) == 0 && s.store.HasDataset()) {
+		s.mu.Unlock()
+		out.fail(409, fmt.Errorf("档案状态已改变或扫描结果为空，未替换本地档案"))
 		return
 	}
-	if err := s.store.SaveTokens(client.Tokens()); err != nil {
-		out.fail(http.StatusInternalServerError, fmt.Errorf("本地保存凭证失败：%w", err))
-		return
+	err = s.store.SaveTokens(client.Tokens())
+	if err == nil {
+		err = s.store.SaveDataset(data)
 	}
-	if err := s.store.SaveDataset(data); err != nil {
-		out.fail(http.StatusInternalServerError, err)
+	if err == nil {
+		s.pending = importPreview{}
+	}
+	s.mu.Unlock()
+	if err != nil {
+		out.fail(500, err)
 		return
 	}
 	out.done(archive, pages, len(posts))
@@ -363,9 +410,10 @@ func (s *server) getArchive(w http.ResponseWriter, _ *http.Request) {
 
 func (s *server) status(w http.ResponseWriter, _ *http.Request) {
 	status := model.AppStatus{
-		HasArchive:     s.store.HasDataset(),
-		HasCredentials: s.store.HasTokens(),
-		HasPublication: s.store.HasPublication(),
+		HasPreviousBackup: s.store.HasPreviousBackup(),
+		HasArchive:        s.store.HasDataset(),
+		HasCredentials:    s.store.HasTokens(),
+		HasPublication:    s.store.HasPublication(),
 	}
 	if status.HasArchive {
 		if data, err := s.store.LoadDataset(); err == nil {
@@ -377,6 +425,7 @@ func (s *server) status(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) me(w http.ResponseWriter, r *http.Request) {
+	epoch := s.epoch.Load()
 	tokens, err := s.store.LoadTokens()
 	if err != nil {
 		fail(w, http.StatusUnauthorized, fmt.Errorf("请先扫码连接即刻"))
@@ -390,38 +439,22 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadGateway, fmt.Errorf("自动获取账号信息失败：%w", err))
 		return
 	}
-	// Renew tokens in case they were refreshed during the Self call
-	if err := s.store.SaveTokens(client.Tokens()); err != nil {
+	// Check and persist under the same lock as logout, deletion and QR login.
+	s.mu.Lock()
+	if s.epoch.Load() != epoch {
+		s.mu.Unlock()
+		fail(w, 409, fmt.Errorf("登录状态已改变"))
+		return
+	}
+	if client.Tokens() != tokens {
+		err = s.store.SaveTokens(client.Tokens())
+	}
+	s.mu.Unlock()
+	if err != nil {
 		fail(w, http.StatusInternalServerError, fmt.Errorf("保存凭证失败：%w", err))
 		return
 	}
 	writeJSON(w, http.StatusOK, profile)
-}
-
-func (s *server) importData(w http.ResponseWriter, r *http.Request) {
-	var data model.Dataset
-	if !s.readBackup(w, r, &data) {
-		return
-	}
-	if data.Posts == nil {
-		fail(w, http.StatusBadRequest, fmt.Errorf("缺少 posts 字段；请选择导出的原始数据文件，而非聚合档案 JSON"))
-		return
-	}
-	if len(data.Posts) == 0 {
-		fail(w, http.StatusBadRequest, fmt.Errorf("档案没有任何记录"))
-		return
-	}
-	data.Source = "import"
-	data.ScanReachedEnd = false
-	data.Schema = 2
-	if data.SyncedAt.IsZero() {
-		data.SyncedAt = time.Now()
-	}
-	if err := s.store.SaveDataset(data); err != nil {
-		fail(w, http.StatusInternalServerError, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, analytics.Build(data))
 }
 
 func (s *server) exportData(w http.ResponseWriter, r *http.Request) {
@@ -450,10 +483,7 @@ func (s *server) getPublication(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) savePublication(w http.ResponseWriter, r *http.Request) {
-	if !s.store.HasDataset() {
-		fail(w, http.StatusConflict, fmt.Errorf("请先建立档案"))
-		return
-	}
+	epoch := s.epoch.Load()
 	var publication model.Publication
 	if err := readJSON(r, &publication); err != nil {
 		fail(w, http.StatusBadRequest, err)
@@ -465,6 +495,12 @@ func (s *server) savePublication(w http.ResponseWriter, r *http.Request) {
 	}
 	if utf8.RuneCountInString(publication.DisplayName) > 80 || utf8.RuneCountInString(publication.Bio) > 240 {
 		fail(w, http.StatusBadRequest, fmt.Errorf("公开档案文字过长"))
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.epoch.Load() != epoch || !s.store.HasDataset() {
+		fail(w, 409, fmt.Errorf("档案状态已改变，请刷新后重试"))
 		return
 	}
 	now := time.Now()
@@ -491,6 +527,8 @@ func (s *server) savePublication(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) deletePublication(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.store.DeletePublication(); err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
@@ -519,7 +557,7 @@ func buildSnapshot(data model.Dataset, publication model.Publication) model.Publ
 		out.Persona = archive.Persona
 		out.PersonaLine = archive.PersonaLine
 	}
-	if !publication.HideExactNumbers {
+	if publication.VisibleSections["summary"] && !publication.HideExactNumbers {
 		out.PostCount = archive.PostCount
 		out.ActiveDays = archive.ActiveDays
 		out.YearsActive = archive.YearsActive
@@ -542,10 +580,22 @@ func buildSnapshot(data model.Dataset, publication model.Publication) model.Publ
 func (s *server) publicArchive(w http.ResponseWriter, _ *http.Request) {
 	// Serve the frozen snapshot so later sync/import changes are not exposed
 	// until the owner explicitly re-publishes.
-	snap, err := s.store.LoadSnapshot()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pub, err := s.store.LoadPublication()
 	if err != nil {
+		fail(w, 404, fmt.Errorf("公开档案尚未发布或已撤回"))
+		return
+	}
+	snap, err := s.store.LoadSnapshot()
+	if err != nil || !snap.UpdatedAt.Equal(pub.UpdatedAt) {
 		fail(w, http.StatusNotFound, fmt.Errorf("公开档案尚未发布或已撤回"))
 		return
+	}
+	// Older published files may still contain the three numbers, even with
+	// summary disabled. Filter the frozen copy, never rebuild from live data.
+	if !snap.Sections["summary"] || snap.HideExact || !pub.VisibleSections["summary"] || pub.HideExactNumbers {
+		snap.PostCount, snap.ActiveDays, snap.YearsActive = 0, 0, 0
 	}
 	writeJSON(w, http.StatusOK, snap)
 }
@@ -561,7 +611,11 @@ func defaultPublication() model.Publication {
 }
 
 func (s *server) logout(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.epoch.Add(1)
+	clear(s.sessions)
+	s.pending = importPreview{}
 	if err := s.store.DeleteTokens(); err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
@@ -570,7 +624,11 @@ func (s *server) logout(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) deleteData(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.epoch.Add(1)
+	clear(s.sessions)
+	s.pending = importPreview{}
 	if err := s.store.DeleteAll(); err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
