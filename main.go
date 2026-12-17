@@ -366,6 +366,14 @@ func (s *server) syncArchive(w http.ResponseWriter, r *http.Request) {
 		out.fail(http.StatusConflict, fmt.Errorf("扫描达到分页上限，未替换本地档案"))
 		return
 	}
+	if err := validateArchivePosts(posts); err != nil {
+		status := http.StatusBadGateway // malformed records came from the upstream, not the caller
+		if err == errEmptyArchive || err == errBackupPosts {
+			status = http.StatusConflict
+		}
+		out.fail(status, fmt.Errorf("同步未保存，原档案未改变：%w", err))
+		return
+	}
 	data := model.Dataset{Profile: profile, Posts: posts, SyncedAt: time.Now(), Source: "jike_private_api", ScanReachedEnd: true, Schema: 2}
 	if err := out.progress("analyze", pages, len(posts)); err != nil {
 		return
@@ -379,9 +387,9 @@ func (s *server) syncArchive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	if s.epoch.Load() != epoch || (len(posts) == 0 && s.store.HasDataset()) {
+	if s.epoch.Load() != epoch {
 		s.mu.Unlock()
-		out.fail(409, fmt.Errorf("档案状态已改变或扫描结果为空，未替换本地档案"))
+		out.fail(http.StatusConflict, fmt.Errorf("档案状态已改变，未替换本地档案"))
 		return
 	}
 	err = s.store.SaveTokens(client.Tokens())

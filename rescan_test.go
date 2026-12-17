@@ -41,7 +41,8 @@ func TestRescanReplacesOnlyWithCompleteResult(t *testing.T) {
 		{`{"data":[{"id":"partial"}],"loadMoreKey":"next"}`, 409, "old"},
 		{`not JSON`, 502, "old"},
 		{`{"data":[]}`, 409, "old"},
-		{`{"data":[{"id":"complete"}]}`, 200, "complete"},
+		{`{"data":[{"id":"complete"}]}`, 502, "old"},
+		{`{"data":[{"id":"complete","createdAt":"2025-03-01"}]}`, 200, "complete"},
 	} {
 		http.DefaultTransport = rescanTransport(func(r *http.Request) (*http.Response, error) {
 			var body string
@@ -98,7 +99,7 @@ func TestStreamSyncPages(t *testing.T) {
 					}
 					switch req.LoadMoreKey {
 					case "":
-						body = `{"data":[{"id":"a"},{"id":"b"}],"loadMoreKey":"second"}`
+						body = `{"data":[{"id":"a","createdAt":"2025-03-01"},{"id":"b","createdAt":"2025-03-02"}],"loadMoreKey":"second"}`
 					case "second":
 						select {
 						case <-releasePage:
@@ -106,7 +107,7 @@ func TestStreamSyncPages(t *testing.T) {
 							return nil, r.Context().Err()
 						}
 						if success {
-							body = `{"data":[{"id":"c"}]}`
+							body = `{"data":[{"id":"c","createdAt":"2025-03-03"}]}`
 						} else {
 							code = 502
 							body = "upstream unavailable"

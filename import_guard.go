@@ -9,12 +9,10 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"jike-insight/internal/analytics"
 	"jike-insight/internal/model"
-	"jike-insight/internal/yearbook"
 )
 
 // A preview retains no archive contents. Its single-use receipt is bound to the
@@ -23,21 +21,6 @@ type importPreview struct {
 	receipt string
 	digest  string
 	expires time.Time
-}
-
-func validateImport(data model.Dataset) error {
-	if len(data.Posts) == 0 {
-		return errors.New("请选择含有非空 posts 数组的原始备份，不支持聚合档案 JSON")
-	}
-	for i, p := range data.Posts {
-		if strings.TrimSpace(p.ID) == "" {
-			return fmt.Errorf("第 %d 条记录缺少动态 ID，整份备份未导入", i+1)
-		}
-		if _, ok := yearbook.ParseTime(p.CreatedAt, time.UTC); !ok {
-			return fmt.Errorf("第 %d 条记录缺少有效发布时间，整份备份未导入", i+1)
-		}
-	}
-	return nil
 }
 
 func (s *server) importData(w http.ResponseWriter, r *http.Request) {
@@ -50,8 +33,12 @@ func (s *server) importData(w http.ResponseWriter, r *http.Request) {
 	if !s.readBackup(w, r, &data) {
 		return
 	}
-	if err := validateImport(data); err != nil {
-		fail(w, 400, err)
+	if err := validateArchivePosts(data.Posts); err != nil {
+		if err == errEmptyArchive {
+			fail(w, http.StatusBadRequest, errors.New("请选择含有非空 posts 数组的原始备份，不支持聚合档案 JSON"))
+		} else {
+			fail(w, http.StatusBadRequest, fmt.Errorf("整份备份未导入：%w", err))
+		}
 		return
 	}
 	digest := hex.EncodeToString(h.Sum(nil))
