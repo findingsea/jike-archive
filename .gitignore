@@ -1,0 +1,48 @@
+# Public source repository: ignore unclassified files by default. Users can pick
+# any backup filename or export directory, so a list of known outputs is not enough.
+# For new project file types, add the narrowest source path here (never git add -f).
+*
+!*/
+
+# Project metadata and maintained documentation
+!/.gitignore
+!/.gitattributes
+!/go.mod
+!/go.sum
+!/Makefile
+!/README.md
+!/LICENSE
+# Only reviewed docs/workflows: a renamed personal report (.md) or a private
+# config such as .github/workflows/secrets.yaml must not match a blanket exception.
+!/docs/architecture.md
+!/docs/yearbook-standalone.md
+
+# Go source and tests, web application sources, and its one synthetic illustration
+!/*.go
+!/internal/**/*.go
+!/web/*.html
+!/web/*.css
+!/web/*.js
+!/web/*.cjs
+!/web/demo-yearbook.svg
+!/*_test.mjs
+
+# Build / acceptance scripts and the distributable Skill sources (not its binaries)
+!/scripts/**/*.sh
+!/scripts/**/*.py
+!/scripts/**/*.cjs
+!/.agents/skills/jike-yearbook/SKILL.md
+!/.agents/skills/jike-yearbook/export.sh
+!/.agents/skills/jike-yearbook/run.cjs
+
+# Always private, including source-looking files inside these directories.
+.data/
+yearbook-exports/
+local-tests/
+.archify/
+dist/
+
+# Also exclude exported Markdown if saved among maintained docs. All other
+# generated formats (JSON, keys, snapshots, images, PDF, ZIP, etc.) default to ignored.
+即刻年鉴-*.md
+年度总结.md
