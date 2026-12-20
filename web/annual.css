@@ -1,0 +1,40 @@
+.yearbook{--yb-ink:#10100f;--yb-paper:#fafaf8;--yb-line:#deded6;min-width:0}.yb-mast,.yb-controls{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.yb-mast h1{font-size:clamp(32px,4vw,48px);letter-spacing:-.05em;margin:5px 0}.yb-mast small,.yb-cover small,.yb-sheet small,.yb-row>small{font:600 11px/1.3 ui-monospace,monospace;letter-spacing:.08em}.yb-mast label,.yb-controls label{display:flex;align-items:center;gap:8px;font-size:13px}
+.yb-mast{container-type:inline-size}
+.yb-mast .yb-year{gap:12px;font-weight:600;color:#66665f}
+.yb-year-field{position:relative;display:flex}
+.yb-year-field select{
+  appearance:none;-webkit-appearance:none;cursor:pointer;
+  width:112px;height:46px;padding:0 45px 0 17px;
+  border:1px solid var(--yb-line);border-radius:999px;
+  background:#fff;color:var(--yb-ink);font-size:18px;font-weight:750;
+  font-variant-numeric:tabular-nums;letter-spacing:.015em;
+}
+.yb-year-field::before,.yb-year-field::after{content:"";position:absolute;pointer-events:none}
+.yb-year-field::before{right:8px;top:calc(50% - 15px);width:30px;height:30px;border-radius:50%;background:var(--yellow)}
+.yb-year-field::after{right:19px;top:calc(50% - 6px);width:6px;height:6px;border:solid var(--yb-ink);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.yb-year-field select:hover:enabled{border-color:var(--yb-ink)}
+.yb-year-field select:focus{outline:none}
+.yb-year-field select:focus-visible{outline:2px solid var(--yb-ink);outline-offset:3px}
+.yb-year-field:has(:disabled){opacity:.55}
+.yb-year-field select:disabled{cursor:default}
+@container (max-width:480px){
+  .yb-mast h1{font-size:clamp(24px,7.8cqi,32px)}
+  .yb-mast small{font-size:clamp(9px,3cqi,10px);letter-spacing:0;word-spacing:-.1em}
+  .yb-year>span:first-child{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .yb-year-field select{width:98px;height:44px;padding-left:10px;padding-right:40px;font-size:16px}
+}
+@media(forced-colors:active){
+  .yb-year-field::before,.yb-year-field::after{display:none}
+  .yb-year-field select{appearance:auto;padding:0 10px}
+}
+.yb-note,.yb-sheet p{font-size:13px;color:#57574f;line-height:1.65}.yb-cover{background:var(--yb-ink);color:var(--yb-paper);padding:clamp(20px,5vw,40px);margin:22px 0 0;border-radius:12px 12px 0 0}.yb-cover strong{display:block;font:300 clamp(74px,12vw,124px)/1.1 'Helvetica Neue',sans-serif;letter-spacing:-.075em;color:#ffd500;margin:24px 0}.yb-cover h2{margin:0;font-size:26px}.yb-cover p{line-height:1.6;margin-bottom:0}.yb-row{background:var(--yb-paper);padding:20px 24px;border-bottom:1px solid var(--yb-line);display:grid;grid-template-columns:32px minmax(0,1fr);gap:5px 10px}.yb-row>small{padding-top:5px;color:#706c61}.yb-row h3{font-size:19px;margin:0}.yb-row p{grid-column:2;margin:2px 0 0;white-space:pre-line;overflow-wrap:anywhere;line-height:1.65;color:#515149;max-height:18em;overflow:auto}.yb-sheet{margin:20px 0;background:var(--yb-paper);border:1px solid var(--yb-line);border-radius:12px;padding:20px}.yb-sheet h2{margin:8px 0}.yb-controls{justify-content:flex-start}.yb-sheet canvas{display:block;width:min(100%,440px);height:auto;margin:20px auto;box-shadow:0 5px 24px #18181022}.yb-sheet button:disabled{opacity:.45}@media(max-width:720px){.yearbook{padding:16px 12px}.yb-row,.yb-sheet{padding:14px}.yb-mast label{font-size:12px}}
+.yb-photo{grid-column:2;display:block;max-width:100%;max-height:320px;object-fit:contain;object-position:left top;border-radius:4px}
+.yb-picker{border:0;min-width:0;margin:18px 0;padding:0}.yb-picker legend{padding:0;margin-bottom:9px;font-size:14px;font-weight:650}#ybCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#ybCards label{position:relative;display:flex;align-items:center;gap:7px;min-height:44px;padding:8px;border:1px solid var(--yb-line);border-radius:7px;background:white;cursor:pointer;font-size:13px;line-height:1.4}#ybCards small{font-size:11px;color:#68685d}#ybCards input{position:absolute;width:1px;height:1px;opacity:0}#ybCards label:has(:checked){background:#fff2a8;border-color:#48483b;font-weight:650}#ybCards label:has(:focus-visible){outline:2px solid currentColor;outline-offset:1px}@media(max-width:540px){#ybCards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.yb-town #townArt{margin:18px 0;overflow:auto;border:1px solid var(--yb-line);background:#fbf4df}.yb-town svg{display:block;width:100%;height:auto}.yb-town details{margin:12px 0}.yb-town ol{padding-left:2em;columns:2;overflow-wrap:anywhere}.yb-town li{break-inside:avoid;padding:4px 0}.yb-town summary{cursor:pointer;font-size:14px}
+
+.yb-long {margin:0 0 18px}
+.yb-long h2 {margin:0 auto 0 0}
+.yb-long p {margin-bottom:0}
+#ybLongCanvas canvas {display:block;width:100%;height:auto;margin-top:16px}
+.yb-row>button{grid-column:2;justify-self:start;margin-top:12px}
