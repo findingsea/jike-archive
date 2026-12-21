@@ -33,6 +33,7 @@
 !/scripts/**/*.cjs
 !/.agents/skills/jike-archive/SKILL.md
 !/.agents/skills/jike-archive/run.cjs
+!/.agents/skills/jike-archive/download.json
 
 # Always private, including source-looking files inside these directories.
 .data/

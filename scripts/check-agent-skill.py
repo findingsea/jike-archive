@@ -13,6 +13,7 @@ from zipfile import ZipFile
 
 def check(pkg, full):
     mac = {'darwin-amd64': 0x01000007, 'darwin-arm64': 0x0100000C}
+    linux = {'linux-amd64': 62, 'linux-arm64': 183}
     win = {'windows-amd64': 0x8664, 'windows-arm64': 0xAA64}
     with tempfile.TemporaryDirectory(prefix='archive-skill-') as td:
         base = Path(td)
@@ -21,7 +22,7 @@ def check(pkg, full):
         cwd.mkdir()
         with ZipFile(pkg) as z:
             names = {'SKILL.md', 'run.cjs', 'engines.json', 'licenses/Go.txt', 'licenses/go-qrcode.txt'}
-            paths = {k: f'bin/{k}/jike-archive' + ('.exe' if k in win else '') for k in (*mac, *win)}
+            paths = {k: f'bin/{k}/jike-archive' + ('.exe' if k in win else '') for k in (*mac, *win, *linux)}
             assert sorted(z.namelist()) == sorted(names | set(paths.values())), 'unexpected release file'
             meta = json.loads(z.read('engines.json'))
             assert meta['schema'] == 1 and set(meta['sha256']) == set(paths)
@@ -31,6 +32,8 @@ def check(pkg, full):
                 if k in win:
                     offset = struct.unpack_from('<I', b, 0x3C)[0]
                     assert b[:2] == b'MZ' and b[offset:offset+4] == b'PE\0\0' and struct.unpack_from('<H', b, offset+4)[0] == win[k]
+                elif k in linux:
+                    assert b[:6] == b'\x7fELF\x02\x01' and struct.unpack_from('<H', b, 18)[0] == linux[k]
                 else:
                     assert struct.unpack_from('<II', b) == (0xfeedfacf, mac[k])
                 assert (z.getinfo(name).external_attr >> 16) & 0o111
@@ -78,7 +81,7 @@ def check(pkg, full):
                     assert inner.testzip() is None and len(inner.namelist()) == 10
             run(*args, '--offline', '--out', out, ok=False)
         assert backup.read_bytes() == body
-        print('PASS: four native headers, hashes, isolated launcher, demo and backup exports, refusal to overwrite; status:', m['status'])
+        print('PASS: six native headers, hashes, isolated launcher, demo and backup exports, refusal to overwrite; status:', m['status'])
 
 
 if __name__ == '__main__':

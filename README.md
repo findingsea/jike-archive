@@ -10,9 +10,19 @@
 
 ## 快速开始
 
+### 用 GitHub 链接安装
+
+把下面这句话发给支持 GitHub 技能安装和本地命令执行的 Agent。
+
+> 请从 https://github.com/findingsea/jike-archive/tree/codex-skill-link/.agents/skills/jike-archive 安装完整的即刻档案 Skill，执行 run.cjs --doctor 检查环境，然后用示例数据生成年鉴，不连接我的账号。
+
+在 Codex 中可以点名 `$skill-installer`，安装后用 `$jike-archive` 调用。请保留目录里的三个文件。首次运行会从 GitHub 获取并校验当前平台的引擎，无需手动传包。需要 Node.js 20+ 和本机执行权限。只想离线运行时使用已缓存的引擎或下方离线包。
+
+WorkBuddy 的技能市场安装和 GitHub 目录安装是两种不同的入口。请先确认客户端支持自定义技能目录与本地命令，详见[各平台安装说明](docs/archive-skill.md)。
+
 ### 已有 Skill 包
 
-将完整的 `jike-archive.zip` 导入支持本地执行的 Agent，或按[安装指南](docs/archive-skill.md#安装与发现)解压。发行包内含 macOS 和 Windows 的 x64、ARM64 引擎，需要 Node.js 20+。只复制 `SKILL.md` 无法运行。
+将完整的 `jike-archive.zip` 导入支持本地执行的 Agent，或按[安装指南](docs/archive-skill.md#安装与发现)解压。发行包内含 macOS、Windows 和 Linux 的 x64、ARM64 引擎，需要 Node.js 20+。只复制 `SKILL.md` 无法运行。
 
 安装后，在对话中输入：
 
@@ -50,7 +60,7 @@ JIKE_DATA_DIR="$PWD/.data" ./jike-archive-macos
 | 制作年鉴 | 用我的本机档案生成 2025 年即刻年鉴，补齐互动，下载入选配图，给我长图和九图 ZIP。 |
 | 本地备份 | 把当前档案导出成可恢复的原始 JSON，保留已有备份。 |
 
-在源码仓库中使用项目级 Skill 时，先按上文构建程序。Skill 会检查档案时效和扫描状态。遇到 `REAUTH_REQUIRED` 时，确认数据目录后由本人重新扫码。成功同步会替换所选目录的当前档案。
+开发时可先按上文构建本机程序，仓库内的 Skill 优先使用该程序。Skill 会检查档案时效和扫描状态。遇到 `REAUTH_REQUIRED` 时，确认数据目录后由本人重新扫码。成功同步会替换所选目录的当前档案。
 
 ## 导出年鉴
 

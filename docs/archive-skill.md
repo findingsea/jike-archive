@@ -4,11 +4,17 @@
 
 ## 跨平台 Agent Skill
 
-给别人发 `dist/jike-archive.zip` 或该文件的可信下载链接（不是仓库里的 SKILL.md）。ZIP 根目录即完整 Skill：`SKILL.md`、`run.cjs`、`engines.json`、四个本机引擎和依赖许可。接收方无需 Go、Python、Bash、npm 包或发送者的电脑。**仍需本地 Node.js 20+；九图还需要可启动的 Edge、Chrome 或 Chromium 和中文字体。** 不包含个人数据，不自动上传、不改 Agent 配置、不绕过系统签名/企业策略。包内校验仅防止程序缺损；有来源疑问时应通过可信渠道核对发行方提供的整包 SHA-256。宿主可能限制包大小、二进制附件和进程启动。
+分享 [GitHub 技能目录](https://github.com/findingsea/jike-archive/tree/codex-skill-link/.agents/skills/jike-archive)，让 Agent 安装整个目录。首次使用 `node run.cjs --doctor` 获取引擎并验证。安装阶段不需要扫码，也不会读取个人档案。直接打开链接仅浏览代码，实际安装由本地 Agent 完成。
+
+- 下载清单 `download.json` 固定 Git 提交和各平台的 SHA-256。引擎仅从项目的 raw.githubusercontent.com 地址下载，缓存到 `~/.cache/jike-archive/engines`。不自动追踪最新版，更新时重新安装技能目录。校验失败请停止，确认来源后清理对应缓存。
+- 断网前可执行 `node run.cjs --doctor --offline` 检查缓存。完全离线的年鉴命令也需加 `--offline`。没有缓存且无法访问 GitHub 时可直接安装离线包。
+- 无法从 GitHub 导入目录的宿主可以在本地项目中读技能说明并运行同级脚本，前提是用户已允许本地执行。这样只在本次会话使用。
+
+离线分发可使用 `dist/jike-archive.zip`。ZIP 根目录即完整 Skill：`SKILL.md`、`run.cjs`、`engines.json`、六个本机引擎和依赖许可。接收方无需 Go、Python、Bash、npm 包或发送者的电脑。**仍需本地 Node.js 20+；九图还需要可启动的 Edge、Chrome 或 Chromium 和中文字体。** 不包含个人数据，不自动上传、不改 Agent 配置、不绕过系统签名/企业策略。包内校验仅防止程序缺损；有来源疑问时应通过可信渠道核对发行方提供的整包 SHA-256。宿主可能限制包大小、二进制附件和进程启动。
 
 | 接收方 | 初次导入 | 生成方式 |
 |---|---|---|
-| Codex 本地 CLI / IDE | 将 ZIP 内容解压为一个名为 `jike-archive` 的目录，放入此版本实际发现的技能根目录（以 [Codex 官方说明](https://developers.openai.com/codex/skills/) 为准），让新会话发现它。避免重复嵌套目录。 | 在会话点名 `$jike-archive`，附自己的本地备份路径。 |
+| Codex 本地 CLI / IDE | 优先让 `$skill-installer` 安装上方 GitHub 目录。离线时将 ZIP 内容解压为一个名为 `jike-archive` 的目录，放入此版本实际发现的技能根目录（以 [Codex 官方说明](https://developers.openai.com/codex/skills/) 为准），让新会话发现它。避免重复嵌套目录。 | 在会话点名 `$jike-archive`，附自己的本地备份路径。 |
 | WorkBuddy | 官方支持在「技能 → 添加技能 → 上传技能」导入自有技能包，可交给接收方选择该 ZIP；未上架的自定义技能不等同于市场对话安装。见[官方技能说明](https://www.workbuddy.cn/docs/workbuddy/From-Beginner-to-Expert-Guide/Function-Description/Skills-Market)。 | 启用技能，在有本地文件/终端权限的会话里请求生成；是否允许包内二进制以该版本与组织策略为准。 |
 | 豆包办公，本地电脑模式 | 如果接收方版本提供技能导入就使用其入口；否则将 ZIP 解压为当前环境已授权的用户技能根目录下的 `jike-archive/`，新会话确认能发现该技能。不硬编码 Profile 或用户目录。 | 说「用即刻档案，从我选的备份生成年度总结」。纯聊天或仅云端执行不等于本地文件授权。 |
 
@@ -16,7 +22,13 @@
 
 转发时可附：**请在我的本机使用这份「即刻档案」Skill。先检查环境，确认我选的即刻原始 JSON 后，离线生成最新有记录年份的年报、九图和地图；不要上传备份。**
 
-维护者：`make archive-skill` 交叉构建 darwin/arm64、darwin/amd64、windows/amd64、windows/arm64，输出 ZIP 和 `.sha256`。`python3 scripts/check-agent-skill.py dist/jike-archive.zip --full` 在当前原生系统从陌生目录运行离线验收（Windows 也可用 `py -3`）；不读真实档案、不安装到任何宿主。交叉编译不代表 Windows 真机或任一宿主的原生导入经过验证。
+维护者：`make archive-skill` 交叉构建 darwin/arm64、darwin/amd64、windows/amd64、windows/arm64、linux/amd64、linux/arm64，输出 ZIP 和 `.sha256`。`python3 scripts/check-agent-skill.py dist/jike-archive.zip --full` 在当前原生系统从陌生目录运行离线验收（Windows 也可用 `py -3`）；不读真实档案、不安装到任何宿主。交叉编译不代表 Windows 真机或任一宿主的原生导入经过验证。
+
+### 维护者更新引擎
+
+1. 在干净的源码检出目录运行 `make archive-skill` 和上面的完整验收。不要从包含私人文件的工作目录打包。
+2. 执行 `python3 scripts/prepare-skill-link.py`。脚本创建独立的本地引擎分支，只有平台文件和许可证，并更新项目 Skill 的 `download.json`。不会自动推送。
+3. 检查并推送脚本列出的引擎分支，保留已发布的旧分支以支持旧版客户端。确认引擎可下载后再将清单和启动脚本一起发布到分发分支。只更改说明或启动脚本时可复用原清单。
 
 ## 安装与发现
 

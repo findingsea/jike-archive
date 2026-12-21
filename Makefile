@@ -11,7 +11,7 @@ GO_ENV := env -u GOROOT GOCACHE=/tmp/go-cache GOMODCACHE=/tmp/go-mod-cache
 .DEFAULT_GOAL := build
 .PHONY: build test vet run clean archive-release archive-skill
 
-# Agent-neutral distribution with native engines for both Mac and Windows.
+# Agent-neutral distribution with native engines for Mac, Windows and Linux.
 archive-skill:
 	$(GO_ENV) python3 scripts/package-agent-skill.py
 
