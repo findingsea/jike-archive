@@ -5,7 +5,14 @@ description: 在本机管理和分析本人即刻（Jike）动态。用户想扫
 
 # 即刻档案
 
-在用户本机通过本技能同级的 run.cjs 调用打包引擎。使用实际技能目录的绝对路径，不依赖当前工作目录。先执行 `node "<Skill绝对目录>/run.cjs" --doctor`。需要 Node.js 20+。引擎无法验证时先处理安装问题，不能通过扫码解决。下列子命令都接在同一个 run.cjs 后，参数分开传递。不要要求用户手写命令。
+使用本地 Node.js 20+ 执行技能目录内的 `run.cjs`，使用绝对路径并分开传递参数，不依赖当前工作目录。不要要求用户手写命令。支持 macOS、Windows 和 Linux 的 x64、ARM64。需要本机文件和进程权限，扫码和查看站点需要用户能访问该环境的本机浏览器。
+
+## 安装和首次运行
+
+- 从 GitHub 安装时保留整个技能目录，包括 `SKILL.md`、`run.cjs` 和 `download.json`。离线 ZIP 自带引擎和 `engines.json`。只提供了安装请求时先执行 `node "<Skill绝对目录>/run.cjs" --doctor`，确认 engine 为 ready 后说明可用，等待用户指定任务。不要自动登录、扫描或打开私人档案。
+- 第一次执行会从 raw.githubusercontent.com 下载对应平台的固定版本引擎，校验 SHA-256 后保存在用户主目录的 `.cache/jike-archive/engines`。再次使用会重新校验缓存。下载阶段不读取档案。遇到校验失败就停止，不能跳过检查或关闭系统防护。
+- 用户要求离线时，检查命令也必须带 `--offline`，即 `node "<Skill绝对目录>/run.cjs" --doctor --offline`。没有缓存时说明需要先联网安装或使用离线包。引擎不可用时无需扫码。
+- 下列子命令都接在同一个 run.cjs 后。生成图片还需要本机 Chrome、Edge 或 Chromium 和中文字体。
 
 ## 1. 选择操作
 

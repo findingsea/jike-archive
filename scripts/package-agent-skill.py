@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a single allowlisted, offline-installable Skill ZIP for native macOS and Windows."""
+"""Build a single allowlisted, offline-installable Skill ZIP for native macOS, Windows and Linux."""
 import hashlib
 import io
 import json
@@ -11,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / '.agents/skills/jike-archive'
-TARGETS = [('darwin', 'arm64'), ('darwin', 'amd64'), ('windows', 'amd64'), ('windows', 'arm64')]
+TARGETS = [('darwin', 'arm64'), ('darwin', 'amd64'), ('windows', 'amd64'), ('windows', 'arm64'), ('linux', 'amd64'), ('linux', 'arm64')]
 
 
 def go(*args, **env):
